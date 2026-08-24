@@ -201,6 +201,7 @@ interface TaskBoardProps {
   onStatusChange: (task: Task) => Promise<void>;
   priorityFilter: PriorityFilter;
   searchTerm: string;
+  successMessage: string | null;
 }
 
 const TaskBoard = memo(function TaskBoard({
@@ -219,7 +220,8 @@ const TaskBoard = memo(function TaskBoard({
   onSearchTermChange,
   onStatusChange,
   priorityFilter,
-  searchTerm
+  searchTerm,
+  successMessage
 }: TaskBoardProps) {
   return (
     <section aria-labelledby="board-title" className="board">
@@ -264,6 +266,11 @@ const TaskBoard = memo(function TaskBoard({
       </header>
 
       {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
+      {successMessage ? (
+        <p className="success-message" role="status">
+          {successMessage}
+        </p>
+      ) : null}
       {isLoadingTasks ? <p className="muted">Carregando tarefas...</p> : null}
 
       <div className="kanban-grid">
@@ -366,6 +373,7 @@ export default function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('ALL');
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -403,6 +411,16 @@ export default function App() {
     void loadTasks();
   }, [loadTasks]);
 
+  useEffect(() => {
+    if (!successMessage) {
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => setSuccessMessage(null), 5000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [successMessage]);
+
   const resetForm = useCallback(function resetForm() {
     setForm(emptyForm);
     setEditingTaskId(null);
@@ -412,17 +430,21 @@ export default function App() {
     event.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     try {
       if (editingTaskId) {
         await updateTask(editingTaskId, form);
+        setSuccessMessage('Tarefa salva com sucesso.');
       } else {
         await createTask(form);
+        setSuccessMessage('Tarefa criada com sucesso.');
       }
 
       resetForm();
       await loadTasks();
     } catch (error) {
+      setSuccessMessage(null);
       setErrorMessage(error instanceof Error ? error.message : 'Erro ao salvar tarefa');
     } finally {
       setIsSubmitting(false);
@@ -450,11 +472,14 @@ export default function App() {
 
     setActionTaskId(task.id);
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     try {
       await updateTask(task.id, { status: nextStatus });
+      setSuccessMessage(`Status salvo como ${statusLabels[nextStatus]}.`);
       await loadTasks();
     } catch (error) {
+      setSuccessMessage(null);
       setErrorMessage(error instanceof Error ? error.message : 'Erro ao atualizar status');
     } finally {
       setActionTaskId(null);
@@ -483,12 +508,15 @@ export default function App() {
 
     setActionTaskId(task.id);
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     try {
       await deleteTask(task.id);
+      setSuccessMessage('Tarefa excluída com sucesso.');
 
       await loadTasks();
     } catch (error) {
+      setSuccessMessage(null);
       setErrorMessage(error instanceof Error ? error.message : 'Erro ao excluir tarefa');
     } finally {
       setActionTaskId(null);
@@ -549,6 +577,7 @@ export default function App() {
         onStatusChange={handleStatusChange}
         priorityFilter={priorityFilter}
         searchTerm={searchTerm}
+        successMessage={successMessage}
       />
     </main>
   );

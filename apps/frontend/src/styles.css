@@ -325,6 +325,15 @@ button:disabled {
   padding: 10px 12px;
 }
 
+.success-message {
+  background: rgba(90, 122, 154, 0.14);
+  border: 1px solid #2e4054;
+  border-radius: var(--radius-sm);
+  color: #9fbbd6;
+  margin: 0;
+  padding: 10px 12px;
+}
+
 .muted {
   color: var(--text-muted);
   margin: 0;
