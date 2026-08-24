@@ -1,4 +1,4 @@
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
+import type { Dispatch, DragEvent, FormEvent, SetStateAction } from 'react';
 import { memo, useCallback, useEffect, useState } from 'react';
 import type { Task, TaskPriority, TaskStatus } from '@taskflow/shared';
 import { fetchApiHealth, formatApiStatus } from './services/healthService';
@@ -6,6 +6,22 @@ import { createTask, deleteTask, fetchTasks, updateTask } from './services/tasks
 
 const taskStatuses: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE'];
 const taskPriorities: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
+
+const statusLabels: Record<TaskStatus, string> = {
+  TODO: 'A fazer',
+  IN_PROGRESS: 'Em progresso',
+  DONE: 'Concluída'
+};
+
+const priorityLabels: Record<TaskPriority, string> = {
+  LOW: 'Baixa',
+  MEDIUM: 'Média',
+  HIGH: 'Alta'
+};
+
+type PriorityFilter = 'ALL' | TaskPriority;
+
+const priorityFilters: PriorityFilter[] = ['ALL', 'HIGH', 'MEDIUM', 'LOW'];
 
 interface TaskFormState {
   title: string;
@@ -65,11 +81,11 @@ function TaskForm({
   onSubmit
 }: TaskFormProps) {
   return (
-    <section className="task-panel" aria-labelledby="task-form-title">
+    <section className="task-form-panel" aria-labelledby="task-form-title">
       <div className="section-heading">
         <h2 id="task-form-title">{editingTaskId ? 'Editar tarefa' : 'Nova tarefa'}</h2>
         {editingTaskId ? (
-          <button className="secondary-button" type="button" onClick={onCancel}>
+          <button className="ghost-button" type="button" onClick={onCancel}>
             Cancelar
           </button>
         ) : null}
@@ -77,7 +93,7 @@ function TaskForm({
 
       <form className="task-form" onSubmit={onSubmit}>
         <label>
-          Titulo
+          <span className="field-label">Título</span>
           <input
             required
             value={form.title}
@@ -89,7 +105,7 @@ function TaskForm({
         </label>
 
         <label>
-          Autor
+          <span className="field-label">Autor</span>
           <input
             required
             value={form.author}
@@ -101,7 +117,7 @@ function TaskForm({
         </label>
 
         <label>
-          Descricao
+          <span className="field-label">Descrição</span>
           <textarea
             value={form.description}
             onChange={(event) =>
@@ -117,7 +133,7 @@ function TaskForm({
 
         <div className="form-row">
           <label>
-            Status
+            <span className="field-label">Status</span>
             <select
               value={form.status}
               onChange={(event) =>
@@ -129,14 +145,14 @@ function TaskForm({
             >
               {taskStatuses.map((status) => (
                 <option key={status} value={status}>
-                  {status}
+                  {statusLabels[status]}
                 </option>
               ))}
             </select>
           </label>
 
           <label>
-            Prioridade
+            <span className="field-label">Prioridade</span>
             <select
               value={form.priority}
               onChange={(event) =>
@@ -148,14 +164,14 @@ function TaskForm({
             >
               {taskPriorities.map((priority) => (
                 <option key={priority} value={priority}>
-                  {priority}
+                  {priorityLabels[priority]}
                 </option>
               ))}
             </select>
           </label>
         </div>
 
-        <button type="submit" disabled={isSubmitting}>
+        <button className="primary-button" type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Salvando...' : editingTaskId ? 'Salvar tarefa' : 'Criar tarefa'}
         </button>
       </form>
@@ -163,109 +179,178 @@ function TaskForm({
   );
 }
 
-interface TaskListProps {
-  actionTaskId: string | null;
-  errorMessage: string | null;
-  isLoadingTasks: boolean;
-  onDelete: (task: Task) => Promise<void>;
-  onEdit: (task: Task) => void;
-  onRefresh: () => Promise<void>;
-  onSearchTermChange: Dispatch<SetStateAction<string>>;
-  onStatusChange: (task: Task) => Promise<void>;
-  searchTerm: string;
+interface TaskColumn {
+  status: TaskStatus;
   tasks: Task[];
 }
 
-const TaskList = memo(function TaskList({
+interface TaskBoardProps {
+  actionTaskId: string | null;
+  columns: TaskColumn[];
+  draggingId: string | null;
+  errorMessage: string | null;
+  isLoadingTasks: boolean;
+  onColumnDrop: (status: TaskStatus) => void;
+  onDelete: (task: Task) => Promise<void>;
+  onDragEnd: () => void;
+  onDragStart: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onPriorityFilterChange: (filter: PriorityFilter) => void;
+  onRefresh: () => Promise<void>;
+  onSearchTermChange: Dispatch<SetStateAction<string>>;
+  onStatusChange: (task: Task) => Promise<void>;
+  priorityFilter: PriorityFilter;
+  searchTerm: string;
+}
+
+const TaskBoard = memo(function TaskBoard({
   actionTaskId,
+  columns,
+  draggingId,
   errorMessage,
   isLoadingTasks,
+  onColumnDrop,
   onDelete,
+  onDragEnd,
+  onDragStart,
   onEdit,
+  onPriorityFilterChange,
   onRefresh,
   onSearchTermChange,
   onStatusChange,
-  searchTerm,
-  tasks
-}: TaskListProps) {
+  priorityFilter,
+  searchTerm
+}: TaskBoardProps) {
   return (
-    <section className="task-panel" aria-labelledby="tasks-title">
-      <div className="section-heading">
-        <h2 id="tasks-title">Tarefas</h2>
-        <button className="secondary-button" type="button" onClick={() => void onRefresh()}>
-          Atualizar
-        </button>
-      </div>
+    <section aria-labelledby="board-title" className="board">
+      <header className="board-header">
+        <div>
+          <h1 id="board-title">Quadro de tarefas</h1>
+          <p className="board-subtitle">Arraste os cartões entre as colunas para mudar o status.</p>
+        </div>
 
-      <label className="search-field">
-        Buscar
-        <input
-          value={searchTerm}
-          onChange={(event) => onSearchTermChange(event.target.value)}
-          placeholder="Titulo ou descricao"
-        />
-      </label>
+        <div className="board-toolbar">
+          <label className="search-field">
+            <span className="search-icon" aria-hidden="true">
+              ⌕
+            </span>
+            <input
+              value={searchTerm}
+              onChange={(event) => onSearchTermChange(event.target.value)}
+              placeholder="Buscar título, autor ou descrição"
+              aria-label="Buscar tarefas"
+            />
+          </label>
+
+          <button className="ghost-button" type="button" onClick={() => void onRefresh()}>
+            Atualizar
+          </button>
+
+          <div className="priority-filter" role="group" aria-label="Filtrar por prioridade">
+            {priorityFilters.map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                className={
+                  filter === priorityFilter ? 'filter-chip filter-chip-active' : 'filter-chip'
+                }
+                onClick={() => onPriorityFilterChange(filter)}
+              >
+                {filter === 'ALL' ? 'Todas' : priorityLabels[filter]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
 
       {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
       {isLoadingTasks ? <p className="muted">Carregando tarefas...</p> : null}
 
-      {!isLoadingTasks && tasks.length === 0 ? (
-        <p className="muted">Nenhuma tarefa cadastrada.</p>
-      ) : null}
-
-      <div className="task-list">
-        {tasks.map((task) => (
-          <article className="task-item" key={task.id}>
-            <div>
-              <h3>{task.title}</h3>
-              {task.description ? <p>{task.description}</p> : null}
-              <dl>
-                <div>
-                  <dt>Autor</dt>
-                  <dd>{task.author}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{task.status}</dd>
-                </div>
-                <div>
-                  <dt>Prioridade</dt>
-                  <dd>{task.priority}</dd>
-                </div>
-                <div>
-                  <dt>Atualizada</dt>
-                  <dd>{new Date(task.updatedAt).toLocaleString()}</dd>
-                </div>
-              </dl>
+      <div className="kanban-grid">
+        {columns.map((column) => (
+          <section
+            key={column.status}
+            className={`kanban-column kanban-column-${column.status.toLowerCase()}`}
+            aria-labelledby={`column-title-${column.status}`}
+            onDragOver={(event: DragEvent<HTMLElement>) => event.preventDefault()}
+            onDrop={(event: DragEvent<HTMLElement>) => {
+              event.preventDefault();
+              onColumnDrop(column.status);
+            }}
+          >
+            <div className="kanban-column-header">
+              <span className="kanban-column-title" id={`column-title-${column.status}`}>
+                {statusLabels[column.status]}
+              </span>
+              <span className="kanban-column-count">{column.tasks.length}</span>
             </div>
 
-            <div className="task-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={actionTaskId === task.id}
-                onClick={() => onEdit(task)}
-              >
-                Editar
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={actionTaskId === task.id}
-                onClick={() => void onStatusChange(task)}
-              >
-                {getStatusActionLabel(task.status)}
-              </button>
-              <button
-                className="danger-button"
-                type="button"
-                disabled={actionTaskId === task.id}
-                onClick={() => void onDelete(task)}
-              >
-                Excluir
-              </button>
+            <div className="kanban-column-body">
+              {column.tasks.map((task) => (
+                <article
+                  className="task-card"
+                  key={task.id}
+                  draggable
+                  onDragStart={() => onDragStart(task)}
+                  onDragEnd={onDragEnd}
+                  style={draggingId === task.id ? { opacity: 0.4 } : undefined}
+                >
+                  <div className="task-card-top">
+                    <h3>{task.title}</h3>
+                    <span className={`priority-badge priority-${task.priority.toLowerCase()}`}>
+                      {priorityLabels[task.priority]}
+                    </span>
+                  </div>
+
+                  {task.description ? <p className="task-card-description">{task.description}</p> : null}
+
+                  <div className="task-card-meta">
+                    <div>
+                      <span className="meta-label">Autor</span>
+                      <span className="meta-value">{task.author}</span>
+                    </div>
+                    <div>
+                      <span className="meta-label">Atualizada</span>
+                      <span className="meta-value meta-mono">
+                        {new Date(task.updatedAt).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="task-card-actions">
+                    <button
+                      className="ghost-button"
+                      type="button"
+                      disabled={actionTaskId === task.id}
+                      onClick={() => onEdit(task)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      className="advance-button"
+                      type="button"
+                      disabled={actionTaskId === task.id}
+                      onClick={() => void onStatusChange(task)}
+                    >
+                      {getStatusActionLabel(task.status)}
+                    </button>
+                    <button
+                      className="danger-button"
+                      type="button"
+                      disabled={actionTaskId === task.id}
+                      onClick={() => void onDelete(task)}
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </article>
+              ))}
+
+              {column.tasks.length === 0 ? (
+                <div className="kanban-empty">solte um cartão aqui</div>
+              ) : null}
             </div>
-          </article>
+          </section>
         ))}
       </div>
     </section>
@@ -282,6 +367,8 @@ export default function App() {
   const [actionTaskId, setActionTaskId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('ALL');
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
     setIsLoadingTasks(true);
@@ -353,12 +440,19 @@ export default function App() {
     });
   }, []);
 
-  const handleStatusChange = useCallback(async function handleStatusChange(task: Task) {
+  const applyStatusUpdate = useCallback(async function applyStatusUpdate(
+    task: Task,
+    nextStatus: TaskStatus
+  ) {
+    if (task.status === nextStatus) {
+      return;
+    }
+
     setActionTaskId(task.id);
     setErrorMessage(null);
 
     try {
-      await updateTask(task.id, { status: getNextStatus(task.status) });
+      await updateTask(task.id, { status: nextStatus });
       await loadTasks();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Erro ao atualizar status');
@@ -366,6 +460,19 @@ export default function App() {
       setActionTaskId(null);
     }
   }, [loadTasks]);
+
+  const handleStatusChange = useCallback(function handleStatusChange(task: Task) {
+    return applyStatusUpdate(task, getNextStatus(task.status));
+  }, [applyStatusUpdate]);
+
+  const handleColumnDrop = useCallback(function handleColumnDrop(targetStatus: TaskStatus) {
+    const draggedTask = tasks.find((task) => task.id === draggingId);
+    setDraggingId(null);
+
+    if (draggedTask) {
+      void applyStatusUpdate(draggedTask, targetStatus);
+    }
+  }, [applyStatusUpdate, draggingId, tasks]);
 
   const handleDelete = useCallback(async function handleDelete(task: Task) {
     const confirmed = window.confirm(`Excluir "${task.title}"?`);
@@ -388,33 +495,60 @@ export default function App() {
     }
   }, [loadTasks]);
 
+  const visibleTasks =
+    priorityFilter === 'ALL' ? tasks : tasks.filter((task) => task.priority === priorityFilter);
+
+  const columns: TaskColumn[] = taskStatuses.map((status) => ({
+    status,
+    tasks: visibleTasks.filter((task) => task.status === status)
+  }));
+
   return (
     <main className="app-shell">
-      <section className="page-header">
-        <h1>TaskFlow IA</h1>
-        <p>API: {apiStatus}</p>
-      </section>
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">T</div>
+          <div className="brand-text">
+            <span className="brand-name">TaskFlow</span>
+            <span className="brand-tagline">Gestão de tarefas</span>
+          </div>
+        </div>
 
-      <TaskForm
-        editingTaskId={editingTaskId}
-        form={form}
-        isSubmitting={isSubmitting}
-        onCancel={resetForm}
-        onFormChange={setForm}
-        onSubmit={handleSubmit}
-      />
+        <div className="api-status">
+          <span className="api-status-label">API</span>
+          <span className="api-status-value">
+            <span className="api-status-dot" aria-hidden="true" />
+            {apiStatus}
+          </span>
+        </div>
 
-      <TaskList
+        <TaskForm
+          editingTaskId={editingTaskId}
+          form={form}
+          isSubmitting={isSubmitting}
+          onCancel={resetForm}
+          onFormChange={setForm}
+          onSubmit={handleSubmit}
+        />
+      </aside>
+
+      <TaskBoard
         actionTaskId={actionTaskId}
+        columns={columns}
+        draggingId={draggingId}
         errorMessage={errorMessage}
         isLoadingTasks={isLoadingTasks}
+        onColumnDrop={handleColumnDrop}
         onDelete={handleDelete}
+        onDragEnd={() => setDraggingId(null)}
+        onDragStart={(task) => setDraggingId(task.id)}
         onEdit={handleEdit}
+        onPriorityFilterChange={setPriorityFilter}
         onRefresh={loadTasks}
         onSearchTermChange={setSearchTerm}
         onStatusChange={handleStatusChange}
+        priorityFilter={priorityFilter}
         searchTerm={searchTerm}
-        tasks={tasks}
       />
     </main>
   );
