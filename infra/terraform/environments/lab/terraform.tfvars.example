@@ -1,0 +1,18 @@
+# Copy this file to terraform.tfvars for local planning/apply operations.
+# Never commit terraform.tfvars with real values.
+
+location      = "eastus"
+destroy_after = "2026-08-15"
+
+postgres_admin_username = "taskflowadmin"
+postgres_admin_password = "replace-with-a-strong-local-lab-password"
+postgres_zone           = "2"
+
+# Keep unset for the first infrastructure apply with placeholder images.
+# After pushing application images to ACR, set these values locally:
+#
+# frontend_image = "<acr-login-server>/taskflow-frontend:<git-sha>"
+# backend_image  = "<acr-login-server>/taskflow-backend:<git-sha>"
+# backend_target_port = 3000
+# container_min_replicas = 1
+# container_max_replicas = 1
