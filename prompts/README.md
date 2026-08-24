@@ -1,0 +1,7 @@
+# Prompts
+
+Prompts de apoio para executar atividades praticas do TaskFlow IA.
+
+Estes prompts podem ser usados com uma IA de desenvolvimento durante o curso.
+Eles devem orientar tarefas operacionais sem antecipar solucoes.
+
