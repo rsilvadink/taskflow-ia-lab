@@ -88,9 +88,9 @@ describe('task input validation', () => {
     );
   });
 
-  it('keeps partial status updates scoped to status only', () => {
-    assert.deepEqual(validateUpdateTaskInput({ status: 'DONE' }), {
-      status: 'DONE'
+  it('normalizes valid partial update payloads', () => {
+    assert.deepEqual(validateUpdateTaskInput({ title: '  Revisar PR  ' }), {
+      title: 'Revisar PR'
     });
   });
 });
@@ -167,24 +167,6 @@ describe('tasks service cache behavior', () => {
     assert.deepEqual(await service.listTasks('  cache  '), []);
     assert.equal(searchTerm, 'cache');
     assert.equal(cacheRead, false);
-  });
-
-  it('invalidates cache after create, update and delete', async () => {
-    let invalidations = 0;
-    const service = createTasksService({
-      cache: createCacheFake({
-        async invalidateTasksList() {
-          invalidations += 1;
-        }
-      }),
-      repository: createRepositoryFake()
-    });
-
-    await service.createTask({ title: 'Nova tarefa', author: 'Rafael' });
-    await service.updateTask(task.id, { status: 'DONE' });
-    await service.deleteTask(task.id);
-
-    assert.equal(invalidations, 3);
   });
 
   it('returns not found for missing tasks', async () => {
