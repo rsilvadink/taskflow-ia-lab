@@ -20,7 +20,9 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, _nex
 
   response.status(500).json({
     error: {
-      message: 'Unexpected internal error'
+      message: 'Unexpected internal error',
+      details: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined
     }
   });
 };
