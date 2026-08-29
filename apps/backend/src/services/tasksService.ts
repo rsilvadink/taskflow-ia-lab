@@ -206,6 +206,12 @@ export function createTasksService(dependencies: TasksServiceDependencies) {
         throw new AppError(404, 'Task not found');
       }
 
+      try {
+        await cache.invalidateTasksList();
+      } catch (error) {
+        console.warn('Tasks cache invalidation failed', error);
+      }
+
       return task;
     },
 

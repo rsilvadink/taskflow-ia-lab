@@ -169,6 +169,22 @@ describe('tasks service cache behavior', () => {
     assert.equal(cacheRead, false);
   });
 
+  it('invalidates the list cache after updating a task', async () => {
+    let cacheInvalidated = false;
+    const service = createTasksService({
+      cache: createCacheFake({
+        async invalidateTasksList() {
+          cacheInvalidated = true;
+        }
+      }),
+      repository: createRepositoryFake()
+    });
+
+    await service.updateTask(task.id, { status: 'IN_PROGRESS' });
+
+    assert.equal(cacheInvalidated, true);
+  });
+
   it('returns not found for missing tasks', async () => {
     const service = createTasksService({
       cache: createCacheFake(),
