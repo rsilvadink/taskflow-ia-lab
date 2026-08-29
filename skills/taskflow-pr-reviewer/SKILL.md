@@ -91,6 +91,16 @@ assumption, label it clearly.
 
 Lead with findings, ordered by severity.
 
+For PRs in `rsilvadink/taskflow-ia-lab`, write PR titles, PR descriptions,
+reviews, and comments in Brazilian Portuguese.
+
+When posting a review or comment to GitHub for the didactic lab, include this
+first line:
+
+```text
+Review feita pela skill `taskflow-pr-reviewer`.
+```
+
 Use this format for each finding:
 
 ```text
